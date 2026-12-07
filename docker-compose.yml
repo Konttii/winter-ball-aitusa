@@ -1,0 +1,16 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: winter-ball-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: winter_ball
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+    ports:
+      - "5432:5432"
+    volumes:
+      - winter_ball_pgdata:/var/lib/postgresql/data
+
+volumes:
+  winter_ball_pgdata:

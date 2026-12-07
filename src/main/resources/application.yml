@@ -1,0 +1,54 @@
+server:
+  port: ${PORT:8080}
+  forward-headers-strategy: framework
+
+spring:
+  application:
+    name: winter-ball-aitusa
+  config:
+    import: optional:file:.env[.properties]
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/winter_ball}
+    username: ${DB_USER:postgres}
+    password: ${DB_PASSWORD:postgres}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  mail:
+    host: ${SMTP_HOST:smtp.gmail.com}
+    port: ${SMTP_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${APP_PASSWORD:}
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true
+      mail.smtp.starttls.required: true
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
+
+app:
+  support-telegram: ${SUPPORT_TELEGRAM:@aitusa_support}
+  event:
+    max-registrations: ${MAX_REGISTRATIONS:0}
+  telegram:
+    bot-token: ${TELEGRAM_BOT_TOKEN:}
+    init-data-max-age-seconds: ${TELEGRAM_INIT_DATA_MAX_AGE:86400}
+    allow-dev-mode: ${TELEGRAM_ALLOW_DEV_MODE:false}
+  email:
+    code-ttl-minutes: 10
+    resend-cooldown-seconds: 60
+    max-attempts: 5
+    from: ${MAIL_USERNAME:noreply@astanait.edu.kz}
+    app-password: ${APP_PASSWORD:}
+  scanner:
+    token: ${SCANNER_TOKEN:}
+  rate-limit:
+    general-per-minute: 60
+    auth-per-minute: 10
+    email-send-per-minute: 3
+    max-buckets: 10000
