@@ -1,0 +1,32 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:winterball_test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+  flyway:
+    enabled: false
+
+app:
+  support-telegram: "@aitusa_support"
+  event:
+    max-registrations: 0
+  telegram:
+    bot-token: "123456:TEST_TOKEN"
+    init-data-max-age-seconds: 86400
+    allow-dev-mode: true
+  email:
+    code-ttl-minutes: 10
+    resend-cooldown-seconds: 0
+    max-attempts: 5
+    from: "test@gmail.com"
+    app-password: "test-app-password-secret"
+  scanner:
+    token: "test-scanner-token"
+  rate-limit:
+    general-per-minute: 600
+    auth-per-minute: 100
+    email-send-per-minute: 100
+    max-buckets: 1000
