@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Winter Ball — AITUSA</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<div class="snow-layer" aria-hidden="true"></div>
+
+<div class="app">
+    <header class="topbar">
+        <div class="brand">
+            <span class="brand-crest" aria-hidden="true">❄</span>
+            <div>
+                <div class="brand-title">Winter Ball</div>
+                <div class="brand-sub">AITUSA · Astana IT University</div>
+            </div>
+        </div>
+        <button id="btnToggleScanner" class="icon-btn" type="button" title="Сканер для организаторов">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3"/>
+                <rect x="8" y="8" width="8" height="8" rx="1"/>
+            </svg>
+            <span>Сканер</span>
+        </button>
+    </header>
+
+    <div id="alertBox" class="alert hidden" role="alert">
+        <div id="alertText" class="alert-text"></div>
+        <a id="alertSupportLink" class="alert-support" href="#" target="_blank" rel="noopener">Написать в поддержку</a>
+    </div>
+
+    <main id="viewLoading" class="card center">
+        <div class="spinner"></div>
+        <p class="muted">Загрузка профиля Telegram…</p>
+    </main>
+
+    <!-- Регистрация -->
+    <main id="viewRegister" class="card hidden">
+        <div class="hero">
+            <div class="ticket-top">
+                <span class="pill">Регистрация участника</span>
+                <span id="spotsBadge" class="pill pill-gold hidden"></span>
+            </div>
+            <h1>Добро пожаловать на Winter Ball</h1>
+            <p class="muted">1 Telegram-аккаунт — 1 именной билет. Подтвердите студенческую почту Outlook для продолжения.</p>
+        </div>
+
+        <div id="eventFullNotice" class="ban-reason hidden">
+            Лимит регистраций на Winter Ball исчерпан — все места заняты.
+        </div>
+
+        <section class="step">
+            <div class="step-head">
+                <span class="step-num">1</span>
+                <h2>Корпоративная почта AITU</h2>
+                <span id="emailVerifiedBadge" class="badge-ok hidden">Подтверждена ✓</span>
+            </div>
+
+            <label class="field">
+                <span>Почта Outlook (@astanait.edu.kz)</span>
+                <div class="row-input">
+                    <input id="inputEmail" type="email" inputmode="email" autocomplete="email"
+                           placeholder="254298@astanait.edu.kz" maxlength="40">
+                    <button id="btnSendCode" class="btn btn-primary" type="button">Подтвердить почту</button>
+                </div>
+                <small class="hint">Строго 6 цифр студенческого ID + @astanait.edu.kz</small>
+            </label>
+
+            <div id="otpSection" class="otp-box hidden">
+                <label class="field">
+                    <span>6-значный код из письма</span>
+                    <div class="row-input">
+                        <input id="inputOtp" type="text" inputmode="numeric" pattern="[0-9]*"
+                               maxlength="6" placeholder="000000" class="otp-input">
+                        <button id="btnVerifyCode" class="btn btn-accent" type="button">Проверить</button>
+                    </div>
+                </label>
+                <div class="otp-footer">
+                    <span class="hint">Проверьте «Входящие» или «Нежелательная почта»</span>
+                    <button id="btnResendCode" class="btn-link" type="button" disabled>Повторная отправка</button>
+                </div>
+            </div>
+        </section>
+
+        <section id="stepDetails" class="step step-locked">
+            <div class="step-head">
+                <span class="step-num">2</span>
+                <h2>Данные студента</h2>
+            </div>
+
+            <form id="registerForm" novalidate>
+                <label class="field">
+                    <span>ФИО полностью</span>
+                    <input id="inputFullName" type="text" maxlength="120" placeholder="Иванов Иван Иванович" required>
+                </label>
+                <label class="field">
+                    <span>Учебная группа</span>
+                    <input id="inputGroup" type="text" maxlength="32" placeholder="SE-2301" required>
+                </label>
+                <button id="btnRegister" class="btn btn-gold btn-full" type="submit" disabled>
+                    Завершить регистрацию и получить QR
+                </button>
+            </form>
+        </section>
+    </main>
+
+    <!-- Билет с QR-кодом -->
+    <main id="viewTicket" class="card ticket-card hidden">
+        <div class="ticket-top">
+            <span class="pill pill-gold">Именной пропуск</span>
+            <span id="ticketStatusPill" class="pill pill-ok">Билет активен</span>
+        </div>
+
+        <h1 class="ticket-title">Winter Ball — AITUSA</h1>
+        <p class="muted">Покажите этот QR-код организатору на входе</p>
+
+        <div class="qr-frame">
+            <img id="ticketQrImg" alt="QR-код участника">
+            <div id="ticketQrCode" class="qr-code-text"></div>
+        </div>
+
+        <dl class="info-list">
+            <div><dt>ФИО</dt><dd id="ticketName"></dd></div>
+            <div><dt>Группа</dt><dd id="ticketGroup"></dd></div>
+            <div><dt>Почта</dt><dd id="ticketEmail"></dd></div>
+        </dl>
+
+        <div class="ticket-actions">
+            <button id="btnDownloadQr" class="btn btn-secondary btn-full" type="button">Сохранить QR-код</button>
+        </div>
+    </main>
+
+    <!-- Экран бана -->
+    <main id="viewBanned" class="card banned-card hidden">
+        <div class="banned-icon">⛔</div>
+        <h1>Регистрация недоступна</h1>
+        <p class="muted">Ваш аккаунт находится в списке ограничений AITUSA.</p>
+        <p id="banReasonText" class="ban-reason hidden"></p>
+        <a id="btnBanSupport" class="btn btn-primary btn-full" href="#" target="_blank" rel="noopener">
+            Связаться в Telegram
+        </a>
+    </main>
+
+    <!-- Сканер организатора -->
+    <main id="viewScanner" class="card hidden">
+        <div class="scanner-head">
+            <div>
+                <span class="pill pill-gold">Панель организатора</span>
+                <h1>Сканер QR-билетов</h1>
+            </div>
+            <button id="btnScannerLogout" class="btn-link hidden" type="button">Выйти</button>
+        </div>
+
+        <div id="scannerAuthBox">
+            <p class="muted">Введите токен доступа организаторов, чтобы сканировать билеты и отмечать вход.</p>
+            <form id="scannerAuthForm" class="stack">
+                <label class="field">
+                    <span>Токен сканера</span>
+                    <input id="inputScannerToken" type="password" placeholder="Введите SCANNER_TOKEN" required>
+                </label>
+                <button id="btnScannerAuth" class="btn btn-gold btn-full" type="submit">Войти в сканер</button>
+            </form>
+        </div>
+
+        <div id="scannerWorkBox" class="hidden">
+            <div class="stats-grid">
+                <div class="stat-tile">
+                    <span class="stat-label">Зарегистрировано</span>
+                    <strong id="statTotal">0</strong>
+                </div>
+                <div class="stat-tile">
+                    <span class="stat-label">Отмечен вход</span>
+                    <strong id="statChecked">0</strong>
+                </div>
+            </div>
+
+            <button id="btnOpenQrCamera" class="btn btn-primary btn-full btn-lg" type="button">
+                Сканировать QR камерой
+            </button>
+
+            <form id="manualScanForm" class="row-input manual-scan">
+                <input id="inputManualQr" type="text" placeholder="Или введите код WB-..." maxlength="64">
+                <button class="btn btn-secondary" type="submit">Найти</button>
+            </form>
+
+            <section id="scanResultCard" class="scan-result hidden">
+                <div id="scanStatusBanner" class="scan-banner"></div>
+                <dl class="info-list">
+                    <div><dt>ФИО</dt><dd id="scanName"></dd></div>
+                    <div><dt>Группа</dt><dd id="scanGroup"></dd></div>
+                    <div><dt>Почта</dt><dd id="scanEmail"></dd></div>
+                    <div><dt>Telegram</dt><dd id="scanTg"></dd></div>
+                    <div><dt>Код билета</dt><dd id="scanCode"></dd></div>
+                </dl>
+                <button id="btnConfirmCheckIn" class="btn btn-ok btn-full" type="button">
+                    Отметить вход ✓
+                </button>
+            </section>
+        </div>
+    </main>
+
+    <footer class="footer">
+        <span>Вопросы или ошибка? Пишите в Telegram:</span>
+        <a id="footerSupportLink" href="#" target="_blank" rel="noopener">@aitusa_support</a>
+    </footer>
+</div>
+
+<script type="module" src="/app.js"></script>
+</body>
+</html>

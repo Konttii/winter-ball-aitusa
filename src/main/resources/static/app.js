@@ -1,0 +1,513 @@
+const tg = window.Telegram?.WebApp;
+const EMAIL_REGEX = /^\d{6}@astanait\.edu\.kz$/;
+
+const state = {
+    supportTelegram: '@aitusa_support',
+    verifiedEmail: null,
+    resendTimer: null,
+    resendLeft: 0,
+    currentTicket: null,
+    scannerOpen: false,
+    scannerToken: sessionStorage.getItem('wb_scanner_token') || '',
+    lastScanned: null,
+    lastUserView: 'viewLoading'
+};
+
+const $ = (id) => document.getElementById(id);
+
+function initTelegram() {
+    if (!tg) return;
+    tg.ready();
+    tg.expand();
+    tg.setHeaderColor?.('#070e1f');
+    tg.setBackgroundColor?.('#070e1f');
+}
+
+function haptic(type = 'light') {
+    try {
+        if (type === 'success' || type === 'error' || type === 'warning') {
+            tg?.HapticFeedback?.notificationOccurred?.(type);
+        } else {
+            tg?.HapticFeedback?.impactOccurred?.(type);
+        }
+    } catch { /* ignore */ }
+}
+
+function supportUrl(handle) {
+    const clean = (handle || state.supportTelegram || '@aitusa_support').replace(/^@/, '');
+    return `https://t.me/${clean}`;
+}
+
+function updateSupportLinks(handle) {
+    if (handle) state.supportTelegram = handle;
+    const url = supportUrl(state.supportTelegram);
+    const label = state.supportTelegram.startsWith('@') ? state.supportTelegram : `@${state.supportTelegram}`;
+
+    $('footerSupportLink').textContent = label;
+    $('footerSupportLink').href = url;
+    $('btnBanSupport').textContent = `Написать в Telegram (${label})`;
+    $('btnBanSupport').href = url;
+    $('alertSupportLink').textContent = `Вопросы? Написать в поддержку (${label})`;
+    $('alertSupportLink').href = url;
+
+    for (const id of ['footerSupportLink', 'btnBanSupport', 'alertSupportLink']) {
+        $(id).onclick = (e) => {
+            if (tg?.openTelegramLink) {
+                e.preventDefault();
+                tg.openTelegramLink(url);
+            }
+        };
+    }
+}
+
+function showAlert(message, { ok = false, support = null } = {}) {
+    if (support) updateSupportLinks(support);
+    const box = $('alertBox');
+    box.classList.remove('hidden', 'alert-ok');
+    if (ok) box.classList.add('alert-ok');
+    $('alertText').textContent = message;
+    $('alertSupportLink').classList.toggle('hidden', ok);
+}
+
+function hideAlert() {
+    $('alertBox').classList.add('hidden');
+}
+
+function showView(viewId) {
+    for (const id of ['viewLoading', 'viewRegister', 'viewTicket', 'viewBanned', 'viewScanner']) {
+        $(id).classList.toggle('hidden', id !== viewId);
+    }
+    if (viewId !== 'viewScanner') {
+        state.lastUserView = viewId;
+    }
+    state.scannerOpen = viewId === 'viewScanner';
+    $('btnToggleScanner').classList.toggle('active', state.scannerOpen);
+    $('btnToggleScanner').querySelector('span').textContent = state.scannerOpen ? 'Назад' : 'Сканер';
+}
+
+function buildAuthHeaders(extra = {}) {
+    const headers = { 'Content-Type': 'application/json', ...extra };
+    if (tg?.initData) {
+        headers['X-Telegram-Init-Data'] = tg.initData;
+    } else {
+        const devId = new URLSearchParams(window.location.search).get('dev_tg_id');
+        if (devId) headers['X-Dev-Telegram-Id'] = devId;
+    }
+    return headers;
+}
+
+async function apiFetch(url, options = {}) {
+    const res = await fetch(url, {
+        ...options,
+        headers: buildAuthHeaders(options.headers || {})
+    });
+    const text = await res.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch { /* ignore */ }
+
+    if (!res.ok) {
+        const err = new Error(data?.message || `Ошибка сервера (${res.status})`);
+        err.code = data?.code || 'HTTP_ERROR';
+        err.supportTelegram = data?.supportTelegram;
+        throw err;
+    }
+    return data;
+}
+
+function formatTime(iso) {
+    if (!iso) return '';
+    return new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+}
+
+function renderTicket(reg) {
+    state.currentTicket = reg;
+    $('ticketQrImg').src = reg.qrImageDataUrl;
+    $('ticketQrCode').textContent = reg.qrToken;
+    $('ticketName').textContent = reg.fullName;
+    $('ticketGroup').textContent = reg.studentGroup;
+    $('ticketEmail').textContent = reg.email;
+
+    const pill = $('ticketStatusPill');
+    if (reg.checkedIn) {
+        pill.textContent = `Вход отмечен · ${formatTime(reg.checkedInAt)}`;
+        pill.className = 'pill pill-gold';
+    } else {
+        pill.textContent = 'Билет активен';
+        pill.className = 'pill pill-ok';
+    }
+    showView('viewTicket');
+}
+
+function startResendCooldown(seconds) {
+    clearInterval(state.resendTimer);
+    state.resendLeft = seconds;
+    const btn = $('btnResendCode');
+
+    const tick = () => {
+        if (state.resendLeft <= 0) {
+            clearInterval(state.resendTimer);
+            btn.disabled = false;
+            btn.textContent = 'Повторная отправка';
+            return;
+        }
+        btn.disabled = true;
+        btn.textContent = `Повторно через ${state.resendLeft} с`;
+        state.resendLeft -= 1;
+    };
+
+    tick();
+    state.resendTimer = setInterval(tick, 1000);
+}
+
+async function handleSendCode(isResend = false) {
+    hideAlert();
+    const email = $('inputEmail').value.trim().toLowerCase();
+    if (!EMAIL_REGEX.test(email)) {
+        haptic('error');
+        showAlert('Введите почту строго формата 6 цифр + @astanait.edu.kz (например, 254298@astanait.edu.kz).');
+        return;
+    }
+
+    const triggerBtn = isResend ? $('btnResendCode') : $('btnSendCode');
+    triggerBtn.disabled = true;
+    try {
+        const res = await apiFetch('/api/email/send-code', {
+            method: 'POST',
+            body: JSON.stringify({ email })
+        });
+        $('inputEmail').value = res.email;
+        $('otpSection').classList.remove('hidden');
+        $('inputOtp').value = '';
+        $('inputOtp').focus();
+        startResendCooldown(res.cooldownSeconds || 60);
+        haptic('success');
+        showAlert(`Код отправлен на ${res.email}. Действует ${res.expiresInMinutes} мин.`, { ok: true });
+    } catch (e) {
+        haptic('error');
+        showAlert(e.message, { support: e.supportTelegram });
+        triggerBtn.disabled = false;
+    } finally {
+        if (!isResend && !state.verifiedEmail) {
+            $('btnSendCode').disabled = false;
+        }
+    }
+}
+
+async function handleVerifyCode() {
+    hideAlert();
+    const email = $('inputEmail').value.trim().toLowerCase();
+    const code = $('inputOtp').value.trim();
+    if (!/^\d{6}$/.test(code)) {
+        haptic('error');
+        showAlert('Введите ровно 6 цифр кода из письма.');
+        return;
+    }
+
+    $('btnVerifyCode').disabled = true;
+    try {
+        const res = await apiFetch('/api/email/verify-code', {
+            method: 'POST',
+            body: JSON.stringify({ email, code })
+        });
+        state.verifiedEmail = res.email;
+        clearInterval(state.resendTimer);
+        $('inputEmail').disabled = true;
+        $('btnSendCode').classList.add('hidden');
+        $('otpSection').classList.add('hidden');
+        $('emailVerifiedBadge').classList.remove('hidden');
+        $('stepDetails').classList.remove('step-locked');
+        $('btnRegister').disabled = false;
+        haptic('success');
+        showAlert('Почта подтверждена! Теперь укажите ФИО и группу.', { ok: true });
+        $('inputFullName').focus();
+    } catch (e) {
+        haptic('error');
+        showAlert(e.message, { support: e.supportTelegram });
+    } finally {
+        $('btnVerifyCode').disabled = false;
+    }
+}
+
+async function handleRegister(e) {
+    e.preventDefault();
+    hideAlert();
+    if (!state.verifiedEmail) {
+        showAlert('Сначала подтвердите корпоративную почту.');
+        return;
+    }
+
+    const fullName = $('inputFullName').value.trim();
+    const studentGroup = $('inputGroup').value.trim();
+    if (fullName.length < 3 || studentGroup.length < 2) {
+        haptic('error');
+        showAlert('Заполните ФИО и учебную группу.');
+        return;
+    }
+
+    $('btnRegister').disabled = true;
+    try {
+        const reg = await apiFetch('/api/registrations', {
+            method: 'POST',
+            body: JSON.stringify({
+                email: state.verifiedEmail,
+                fullName,
+                studentGroup
+            })
+        });
+        haptic('success');
+        renderTicket(reg);
+        showAlert('Регистрация успешно завершена! Ваш QR-билет готов.', { ok: true });
+    } catch (err) {
+        haptic('error');
+        showAlert(err.message, { support: err.supportTelegram });
+        $('btnRegister').disabled = false;
+    }
+}
+
+function handleDownloadQr() {
+    if (!state.currentTicket?.qrImageDataUrl) return;
+    const link = document.createElement('a');
+    link.href = state.currentTicket.qrImageDataUrl;
+    link.download = `winter-ball-${state.currentTicket.qrToken}.png`;
+    link.click();
+}
+
+// --- Панель сканера организаторов ---
+
+function renderScannerMode() {
+    const authed = Boolean(state.scannerToken);
+    $('scannerAuthBox').classList.toggle('hidden', authed);
+    $('scannerWorkBox').classList.toggle('hidden', !authed);
+    $('btnScannerLogout').classList.toggle('hidden', !authed);
+}
+
+async function refreshScannerStats() {
+    const stats = await apiFetch('/api/scanner/stats', {
+        headers: { 'X-Scanner-Token': state.scannerToken }
+    });
+    renderScannerStats(stats);
+}
+
+function renderScannerStats(stats) {
+    $('statTotal').textContent = stats.maxRegistrations > 0
+        ? `${stats.totalRegistered} / ${stats.maxRegistrations}`
+        : stats.totalRegistered;
+    $('statChecked').textContent = stats.totalCheckedIn;
+}
+
+async function handleScannerAuth(e) {
+    e.preventDefault();
+    hideAlert();
+    const token = $('inputScannerToken').value.trim();
+    if (!token) return;
+
+    $('btnScannerAuth').disabled = true;
+    try {
+        const stats = await apiFetch('/api/scanner/auth', {
+            method: 'POST',
+            body: JSON.stringify({ token })
+        });
+        state.scannerToken = token;
+        sessionStorage.setItem('wb_scanner_token', token);
+        $('inputScannerToken').value = '';
+        renderScannerStats(stats);
+        renderScannerMode();
+        haptic('success');
+    } catch (err) {
+        haptic('error');
+        showAlert(err.message, { support: err.supportTelegram });
+    } finally {
+        $('btnScannerAuth').disabled = false;
+    }
+}
+
+function renderScanResult(p, justCheckedIn = false, alreadyCheckedIn = false) {
+    state.lastScanned = p;
+    $('scanName').textContent = p.fullName;
+    $('scanGroup').textContent = p.studentGroup;
+    $('scanEmail').textContent = p.email;
+    $('scanTg').textContent = p.telegramUsername ? `@${p.telegramUsername}` : '—';
+    $('scanCode').textContent = p.qrToken;
+
+    const banner = $('scanStatusBanner');
+    const btn = $('btnConfirmCheckIn');
+
+    if (p.checkedIn) {
+        if (justCheckedIn && !alreadyCheckedIn) {
+            banner.textContent = `Вход успешно отмечен (${formatTime(p.checkedInAt)})`;
+            banner.className = 'scan-banner fresh';
+        } else {
+            banner.textContent = `ВНИМАНИЕ: Участник уже прошёл в ${formatTime(p.checkedInAt)}`;
+            banner.className = 'scan-banner duplicate';
+        }
+        btn.classList.add('hidden');
+    } else {
+        banner.textContent = 'Билет действителен · Вход ещё не отмечен';
+        banner.className = 'scan-banner fresh';
+        btn.classList.remove('hidden');
+        btn.disabled = false;
+    }
+
+    $('scanResultCard').classList.remove('hidden');
+}
+
+async function lookupQrToken(rawToken) {
+    hideAlert();
+    const qrToken = (rawToken || '').trim();
+    if (!qrToken) return;
+
+    try {
+        const participant = await apiFetch(`/api/scanner/registrations/${encodeURIComponent(qrToken)}`, {
+            headers: { 'X-Scanner-Token': state.scannerToken }
+        });
+        haptic(participant.checkedIn ? 'warning' : 'success');
+        renderScanResult(participant);
+    } catch (err) {
+        $('scanResultCard').classList.add('hidden');
+        haptic('error');
+        if (err.code === 'INVALID_SCANNER_TOKEN' || err.code === 'MISSING_SCANNER_TOKEN') {
+            state.scannerToken = '';
+            sessionStorage.removeItem('wb_scanner_token');
+            renderScannerMode();
+        }
+        showAlert(err.message, { support: err.supportTelegram });
+    }
+}
+
+async function handleConfirmCheckIn() {
+    if (!state.lastScanned) return;
+    hideAlert();
+    $('btnConfirmCheckIn').disabled = true;
+    try {
+        const res = await apiFetch(
+            `/api/scanner/registrations/${encodeURIComponent(state.lastScanned.qrToken)}/check-in`,
+            {
+                method: 'POST',
+                headers: { 'X-Scanner-Token': state.scannerToken }
+            }
+        );
+        haptic(res.alreadyCheckedIn ? 'warning' : 'success');
+        renderScanResult(res.participant, true, res.alreadyCheckedIn);
+        refreshScannerStats().catch(() => {});
+    } catch (err) {
+        haptic('error');
+        showAlert(err.message, { support: err.supportTelegram });
+        $('btnConfirmCheckIn').disabled = false;
+    }
+}
+
+function handleOpenQrCamera() {
+    hideAlert();
+    if (tg?.showScanQrPopup) {
+        tg.showScanQrPopup({ text: 'Наведите камеру на QR-код билета Winter Ball' }, (text) => {
+            if (text) {
+                tg.closeScanQrPopup?.();
+                $('inputManualQr').value = text.trim();
+                lookupQrToken(text);
+                return true;
+            }
+            return false;
+        });
+    } else {
+        showAlert('Камера Telegram доступна внутри Telegram Mini App. В браузере введите код WB-... вручную ниже.');
+        $('inputManualQr').focus();
+    }
+}
+
+function applyCapacityConfig(cfg) {
+    if (!cfg || !cfg.maxRegistrations || cfg.maxRegistrations <= 0) return;
+    const badge = $('spotsBadge');
+    badge.textContent = cfg.registrationFull
+        ? 'Мест нет'
+        : `Свободно: ${cfg.spotsLeft} из ${cfg.maxRegistrations}`;
+    badge.classList.remove('hidden');
+
+    if (cfg.registrationFull) {
+        $('eventFullNotice').classList.remove('hidden');
+        $('inputEmail').disabled = true;
+        $('btnSendCode').disabled = true;
+    }
+}
+
+async function bootstrap() {
+    initTelegram();
+
+    try {
+        const cfg = await apiFetch('/api/public/config');
+        updateSupportLinks(cfg.supportTelegram);
+        applyCapacityConfig(cfg);
+    } catch { /* fallback support link */ }
+
+    if (window.location.hash === '#scanner') {
+        openScannerView();
+        return;
+    }
+
+    try {
+        const me = await apiFetch('/api/registrations/me');
+        if (me.status === 'REGISTERED' && me.registration) {
+            renderTicket(me.registration);
+        } else if (me.status === 'BANNED') {
+            if (me.banReason) {
+                $('banReasonText').textContent = `Причина: ${me.banReason}`;
+                $('banReasonText').classList.remove('hidden');
+            }
+            showView('viewBanned');
+        } else {
+            showView('viewRegister');
+        }
+    } catch (err) {
+        showView('viewRegister');
+        showAlert(err.message, { support: err.supportTelegram });
+    }
+}
+
+async function openScannerView() {
+    hideAlert();
+    showView('viewScanner');
+    renderScannerMode();
+    if (state.scannerToken) {
+        try {
+            await refreshScannerStats();
+        } catch {
+            state.scannerToken = '';
+            sessionStorage.removeItem('wb_scanner_token');
+            renderScannerMode();
+        }
+    }
+}
+
+// --- События ---
+$('btnSendCode').addEventListener('click', () => handleSendCode(false));
+$('btnResendCode').addEventListener('click', () => handleSendCode(true));
+$('btnVerifyCode').addEventListener('click', handleVerifyCode);
+$('inputOtp').addEventListener('input', (e) => {
+    e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6);
+});
+$('registerForm').addEventListener('submit', handleRegister);
+$('btnDownloadQr').addEventListener('click', handleDownloadQr);
+
+$('btnToggleScanner').addEventListener('click', () => {
+    hideAlert();
+    if (state.scannerOpen) {
+        showView(state.lastUserView === 'viewLoading' ? 'viewRegister' : state.lastUserView);
+    } else {
+        openScannerView();
+    }
+});
+
+$('scannerAuthForm').addEventListener('submit', handleScannerAuth);
+$('btnScannerLogout').addEventListener('click', () => {
+    state.scannerToken = '';
+    sessionStorage.removeItem('wb_scanner_token');
+    $('scanResultCard').classList.add('hidden');
+    renderScannerMode();
+});
+$('btnOpenQrCamera').addEventListener('click', handleOpenQrCamera);
+$('manualScanForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    lookupQrToken($('inputManualQr').value);
+});
+$('btnConfirmCheckIn').addEventListener('click', handleConfirmCheckIn);
+
+bootstrap();
