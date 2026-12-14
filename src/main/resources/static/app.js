@@ -187,7 +187,7 @@ async function handleSendCode(isResend = false) {
         $('inputOtp').focus();
         startResendCooldown(res.cooldownSeconds || 60);
         haptic('success');
-        showAlert(`Код отправлен на ${res.email}. Действует ${res.expiresInMinutes} мин.`, { ok: true });
+        showAlert(`Код отправлен на ${res.email} (действует ${res.expiresInMinutes} мин). Если письмо не пришло — проверьте папку «Спам» / «Нежелательная почта» в Outlook.`, { ok: true });
     } catch (e) {
         haptic('error');
         showAlert(e.message, { support: e.supportTelegram });
