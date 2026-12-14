@@ -12,8 +12,8 @@ const state = {
     resendTimer: null,
     resendLeft: 0,
     currentTicket: null,
+    isOrganizer: false,
     scannerOpen: false,
-    scannerToken: sessionStorage.getItem('wb_scanner_token') || '',
     lastScanned: null,
     lastUserView: 'viewLoading'
 };
@@ -338,43 +338,31 @@ async function handleDownloadQr() {
     if (!state.currentTicket?.qrToken) return;
     hideAlert();
 
+    const btn = $('btnDownloadQr');
     const fileName = `winter-ball-${state.currentTicket.qrToken}.png`;
     const downloadUrl = `${window.location.origin}${BASE_PATH}/api/public/qr/${encodeURIComponent(state.currentTicket.qrToken)}.png`;
 
-    // 1. Нативное скачивание файла в Telegram Mini App (Bot API 8.0+)
-    if (tg?.downloadFile && (!tg.isVersionAtLeast || tg.isVersionAtLeast('8.0'))) {
+    // Внутри Telegram отправляем QR-билет фото напрямую в чат с ботом (работает на iOS, Android и ПК)
+    if (tg?.initData) {
+        btn.disabled = true;
+        const prevText = btn.textContent;
+        btn.textContent = 'Отправляем в чат…';
         try {
-            tg.downloadFile({ url: downloadUrl, file_name: fileName }, (accepted) => {
-                if (accepted) {
-                    haptic('success');
-                }
-            });
+            await apiFetch('/api/registrations/me/send-qr', { method: 'POST' });
+            haptic('success');
+            showAlert('QR-билет отправлен вам в чат с ботом ✓ Откройте чат, чтобы сохранить фото в галерею.', { ok: true });
             return;
-        } catch { /* fallback below */ }
-    }
-
-    // 2. Нативный Share / Сохранить в галерею на мобильных (iOS / Android)
-    if (state.currentTicket.qrImageDataUrl && navigator.share && navigator.canShare) {
-        try {
-            const blob = await dataUrlToPngBlob(state.currentTicket.qrImageDataUrl);
-            const file = new File([blob], fileName, { type: 'image/png' });
-            if (navigator.canShare({ files: [file] })) {
-                await navigator.share({ files: [file], title: 'Winter Ball — AITUSA QR' });
-                haptic('success');
-                return;
-            }
         } catch (err) {
-            if (err?.name === 'AbortError') return;
+            haptic('error');
+            showAlert(err.message, { support: err.supportTelegram });
+            return;
+        } finally {
+            btn.disabled = false;
+            btn.textContent = prevText;
         }
     }
 
-    // 3. В старых клиентах Telegram открываем прямую HTTPS-ссылку на скачивание PNG
-    if (tg?.openLink) {
-        tg.openLink(downloadUrl);
-        return;
-    }
-
-    // 4. Обычный браузер: скачивание через Blob URL
+    // В обычном браузере — скачиваем PNG-файл напрямую
     try {
         const blob = await dataUrlToPngBlob(state.currentTicket.qrImageDataUrl);
         const blobUrl = URL.createObjectURL(blob);
@@ -390,19 +378,10 @@ async function handleDownloadQr() {
     }
 }
 
-// --- Панель сканера организаторов ---
-
-function renderScannerMode() {
-    const authed = Boolean(state.scannerToken);
-    $('scannerAuthBox').classList.toggle('hidden', authed);
-    $('scannerWorkBox').classList.toggle('hidden', !authed);
-    $('btnScannerLogout').classList.toggle('hidden', !authed);
-}
+// --- Панель сканера организаторов (доступ по SB_USERS) ---
 
 async function refreshScannerStats() {
-    const stats = await apiFetch('/api/scanner/stats', {
-        headers: { 'X-Scanner-Token': state.scannerToken }
-    });
+    const stats = await apiFetch('/api/scanner/stats');
     renderScannerStats(stats);
 }
 
@@ -411,32 +390,6 @@ function renderScannerStats(stats) {
         ? `${stats.totalRegistered} / ${stats.maxRegistrations}`
         : stats.totalRegistered;
     $('statChecked').textContent = stats.totalCheckedIn;
-}
-
-async function handleScannerAuth(e) {
-    e.preventDefault();
-    hideAlert();
-    const token = $('inputScannerToken').value.trim();
-    if (!token) return;
-
-    $('btnScannerAuth').disabled = true;
-    try {
-        const stats = await apiFetch('/api/scanner/auth', {
-            method: 'POST',
-            body: JSON.stringify({ token })
-        });
-        state.scannerToken = token;
-        sessionStorage.setItem('wb_scanner_token', token);
-        $('inputScannerToken').value = '';
-        renderScannerStats(stats);
-        renderScannerMode();
-        haptic('success');
-    } catch (err) {
-        haptic('error');
-        showAlert(err.message, { support: err.supportTelegram });
-    } finally {
-        $('btnScannerAuth').disabled = false;
-    }
 }
 
 function renderScanResult(p, justCheckedIn = false, alreadyCheckedIn = false) {
@@ -484,7 +437,7 @@ function switchOrganizerTab(tab) {
     $('panelBans').classList.toggle('hidden', !isBans);
     $('tabBtnScan').classList.toggle('active', !isBans);
     $('tabBtnBans').classList.toggle('active', isBans);
-    if (isBans && state.scannerToken) {
+    if (isBans && state.isOrganizer) {
         loadBanList().catch((err) => showAlert(err.message, { support: err.supportTelegram }));
     }
 }
@@ -536,9 +489,7 @@ function renderBanList(items) {
 }
 
 async function loadBanList() {
-    const items = await apiFetch('/api/scanner/bans', {
-        headers: { 'X-Scanner-Token': state.scannerToken }
-    });
+    const items = await apiFetch('/api/scanner/bans');
     renderBanList(items);
 }
 
@@ -573,7 +524,6 @@ async function handleAddBan(e) {
     try {
         await apiFetch('/api/scanner/bans', {
             method: 'POST',
-            headers: { 'X-Scanner-Token': state.scannerToken },
             body: JSON.stringify({
                 email: email || null,
                 telegramId,
@@ -598,10 +548,7 @@ async function handleRemoveBan(id, btn) {
     hideAlert();
     btn.disabled = true;
     try {
-        await apiFetch(`/api/scanner/bans/${id}`, {
-            method: 'DELETE',
-            headers: { 'X-Scanner-Token': state.scannerToken }
-        });
+        await apiFetch(`/api/scanner/bans/${id}`, { method: 'DELETE' });
         haptic('light');
         await loadBanList();
     } catch (err) {
@@ -617,19 +564,12 @@ async function lookupQrToken(rawToken) {
     if (!qrToken) return;
 
     try {
-        const participant = await apiFetch(`/api/scanner/registrations/${encodeURIComponent(qrToken)}`, {
-            headers: { 'X-Scanner-Token': state.scannerToken }
-        });
-        haptic(participant.checkedIn ? 'warning' : 'success');
+        const participant = await apiFetch(`/api/scanner/registrations/${encodeURIComponent(qrToken)}`);
+        haptic(participant.checkedIn || participant.banned ? 'warning' : 'success');
         renderScanResult(participant);
     } catch (err) {
         $('scanResultCard').classList.add('hidden');
         haptic('error');
-        if (err.code === 'INVALID_SCANNER_TOKEN' || err.code === 'MISSING_SCANNER_TOKEN') {
-            state.scannerToken = '';
-            sessionStorage.removeItem('wb_scanner_token');
-            renderScannerMode();
-        }
         showAlert(err.message, { support: err.supportTelegram });
     }
 }
@@ -641,10 +581,7 @@ async function handleConfirmCheckIn() {
     try {
         const res = await apiFetch(
             `/api/scanner/registrations/${encodeURIComponent(state.lastScanned.qrToken)}/check-in`,
-            {
-                method: 'POST',
-                headers: { 'X-Scanner-Token': state.scannerToken }
-            }
+            { method: 'POST' }
         );
         haptic(res.alreadyCheckedIn ? 'warning' : 'success');
         renderScanResult(res.participant, true, res.alreadyCheckedIn);
@@ -698,13 +635,11 @@ async function bootstrap() {
         applyCapacityConfig(cfg);
     } catch { /* fallback support link */ }
 
-    if (window.location.hash === '#scanner') {
-        openScannerView();
-        return;
-    }
-
     try {
         const me = await apiFetch('/api/registrations/me');
+        state.isOrganizer = Boolean(me.isOrganizer);
+        $('btnToggleScanner').classList.toggle('hidden', !state.isOrganizer);
+
         if (me.status === 'REGISTERED' && me.registration) {
             renderTicket(me.registration);
         } else if (me.status === 'BANNED') {
@@ -716,6 +651,10 @@ async function bootstrap() {
         } else {
             showView('viewRegister');
         }
+
+        if (window.location.hash === '#scanner' && state.isOrganizer) {
+            await openScannerView();
+        }
     } catch (err) {
         showView('viewRegister');
         showAlert(err.message, { support: err.supportTelegram });
@@ -723,17 +662,13 @@ async function bootstrap() {
 }
 
 async function openScannerView() {
+    if (!state.isOrganizer) return;
     hideAlert();
     showView('viewScanner');
-    renderScannerMode();
-    if (state.scannerToken) {
-        try {
-            await refreshScannerStats();
-        } catch {
-            state.scannerToken = '';
-            sessionStorage.removeItem('wb_scanner_token');
-            renderScannerMode();
-        }
+    try {
+        await refreshScannerStats();
+    } catch (err) {
+        showAlert(err.message, { support: err.supportTelegram });
     }
 }
 
@@ -750,6 +685,7 @@ $('inputGroup').addEventListener('input', () => setFieldError('inputGroup', 'err
 $('btnDownloadQr').addEventListener('click', handleDownloadQr);
 
 $('btnToggleScanner').addEventListener('click', () => {
+    if (!state.isOrganizer) return;
     hideAlert();
     if (state.scannerOpen) {
         showView(state.lastUserView === 'viewLoading' ? 'viewRegister' : state.lastUserView);
@@ -758,13 +694,6 @@ $('btnToggleScanner').addEventListener('click', () => {
     }
 });
 
-$('scannerAuthForm').addEventListener('submit', handleScannerAuth);
-$('btnScannerLogout').addEventListener('click', () => {
-    state.scannerToken = '';
-    sessionStorage.removeItem('wb_scanner_token');
-    $('scanResultCard').classList.add('hidden');
-    renderScannerMode();
-});
 $('btnOpenQrCamera').addEventListener('click', handleOpenQrCamera);
 $('manualScanForm').addEventListener('submit', (e) => {
     e.preventDefault();

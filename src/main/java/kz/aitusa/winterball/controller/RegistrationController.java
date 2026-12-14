@@ -42,4 +42,11 @@ public class RegistrationController {
                 .contentType(MediaType.IMAGE_PNG)
                 .body(registrationService.getMyQrPng(user));
     }
+
+    @PostMapping("/me/send-qr")
+    public java.util.Map<String, Boolean> sendQrToChat(HttpServletRequest request) {
+        TelegramUser user = (TelegramUser) request.getAttribute(TelegramAuthInterceptor.TG_USER_ATTR);
+        registrationService.sendMyQrToTelegram(user);
+        return java.util.Map.of("sent", true);
+    }
 }

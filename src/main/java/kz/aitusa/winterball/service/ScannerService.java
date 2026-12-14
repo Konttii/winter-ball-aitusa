@@ -7,14 +7,13 @@ import kz.aitusa.winterball.model.BannedStudent;
 import kz.aitusa.winterball.model.Registration;
 import kz.aitusa.winterball.repository.BannedStudentRepository;
 import kz.aitusa.winterball.repository.RegistrationRepository;
+import kz.aitusa.winterball.security.TelegramUser;
 import kz.aitusa.winterball.validation.AituEmailValidator;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -37,44 +36,31 @@ public class ScannerService {
         this.banService = banService;
     }
 
-    public void assertValidToken(String providedToken) {
-        String configured = props.scanner().token();
-        if (configured == null || configured.isBlank()) {
-            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "SCANNER_NOT_CONFIGURED",
-                    "Токен сканера не задан на сервере (SCANNER_TOKEN).");
-        }
-        if (providedToken == null || providedToken.isBlank()) {
-            throw new ApiException(HttpStatus.UNAUTHORIZED, "MISSING_SCANNER_TOKEN",
-                    "Введите токен доступа организатора.");
-        }
-        boolean match = MessageDigest.isEqual(
-                configured.trim().getBytes(StandardCharsets.UTF_8),
-                providedToken.trim().getBytes(StandardCharsets.UTF_8)
-        );
-        if (!match) {
-            throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_SCANNER_TOKEN",
-                    "Неверный токен сканера.");
+    public void assertOrganizer(TelegramUser user) {
+        if (user == null || !props.scanner().isAllowed(user.id())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "ORGANIZER_ONLY",
+                    "Доступ к панели сканера разрешён только организаторам (SB_USERS).");
         }
     }
 
     @Transactional(readOnly = true)
-    public ScannerStatsResponse stats(String providedToken) {
-        assertValidToken(providedToken);
+    public ScannerStatsResponse stats(TelegramUser user) {
+        assertOrganizer(user);
         long total = registrationRepo.count();
         long checkedIn = registrationRepo.countByCheckedInTrue();
-        return new ScannerStatsResponse(true, total, checkedIn, props.event().maxRegistrations());
+        return new ScannerStatsResponse(total, checkedIn, props.event().maxRegistrations());
     }
 
     @Transactional(readOnly = true)
-    public ParticipantInfo lookupByQr(String providedToken, String rawQrToken) {
-        assertValidToken(providedToken);
+    public ParticipantInfo lookupByQr(TelegramUser user, String rawQrToken) {
+        assertOrganizer(user);
         Registration reg = findByToken(rawQrToken);
         return toInfo(reg);
     }
 
     @Transactional
-    public CheckInResponse checkIn(String providedToken, String rawQrToken) {
-        assertValidToken(providedToken);
+    public CheckInResponse checkIn(TelegramUser user, String rawQrToken) {
+        assertOrganizer(user);
         Registration reg = findByToken(rawQrToken);
         Optional<BannedStudent> ban = banService.findBan(reg.getTelegramId(), reg.getEmail());
         if (ban.isPresent()) {
@@ -91,16 +77,16 @@ public class ScannerService {
     }
 
     @Transactional(readOnly = true)
-    public List<BanEntry> listBans(String providedToken) {
-        assertValidToken(providedToken);
+    public List<BanEntry> listBans(TelegramUser user) {
+        assertOrganizer(user);
         return bannedRepo.findAllByOrderByIdDesc().stream()
                 .map(this::toBanEntry)
                 .toList();
     }
 
     @Transactional
-    public BanEntry addBan(String providedToken, AddBanRequest req) {
-        assertValidToken(providedToken);
+    public BanEntry addBan(TelegramUser user, AddBanRequest req) {
+        assertOrganizer(user);
 
         String email = (req.email() != null && !req.email().isBlank())
                 ? AituEmailValidator.normalize(req.email())
@@ -116,7 +102,6 @@ public class ScannerService {
                     "Почта должна быть формата 6 цифр + @astanait.edu.kz.");
         }
 
-        // Если студент уже зарегистрирован — подтянем недостающую пару (почту или TG ID) автоматически
         if (email != null && telegramId == null) {
             telegramId = registrationRepo.findByEmail(email).map(Registration::getTelegramId).orElse(null);
         } else if (telegramId != null && email == null) {
@@ -146,8 +131,8 @@ public class ScannerService {
     }
 
     @Transactional
-    public void removeBan(String providedToken, Long banId) {
-        assertValidToken(providedToken);
+    public void removeBan(TelegramUser user, Long banId) {
+        assertOrganizer(user);
         if (!bannedRepo.existsById(banId)) {
             throw new ApiException(HttpStatus.NOT_FOUND, "BAN_NOT_FOUND",
                     "Запись в бан-листе не найдена.");

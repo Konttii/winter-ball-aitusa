@@ -1,6 +1,5 @@
 package kz.aitusa.winterball.dto;
 
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 import java.time.Instant;
@@ -9,13 +8,7 @@ public final class ScannerDtos {
 
     private ScannerDtos() {}
 
-    public record ScannerAuthRequest(
-            @NotBlank(message = "Введите токен сканера")
-            String token
-    ) {}
-
     public record ScannerStatsResponse(
-            boolean authorized,
             long totalRegistered,
             long totalCheckedIn,
             int maxRegistrations

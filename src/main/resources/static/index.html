@@ -19,7 +19,7 @@
                 <div class="brand-sub">AITUSA · Astana IT University</div>
             </div>
         </div>
-        <button id="btnToggleScanner" class="icon-btn" type="button" title="Сканер для организаторов">
+        <button id="btnToggleScanner" class="icon-btn hidden" type="button" title="Сканер для организаторов">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3"/>
                 <rect x="8" y="8" width="8" height="8" rx="1"/>
@@ -133,7 +133,7 @@
         </dl>
 
         <div class="ticket-actions">
-            <button id="btnDownloadQr" class="btn btn-secondary btn-full" type="button">Сохранить QR-код</button>
+            <button id="btnDownloadQr" class="btn btn-primary btn-full" type="button">Сохранить QR-код в чат</button>
         </div>
     </main>
 
@@ -148,28 +148,16 @@
         </a>
     </main>
 
-    <!-- Сканер организатора -->
+    <!-- Сканер организатора (только для SB_USERS) -->
     <main id="viewScanner" class="card hidden">
         <div class="scanner-head">
             <div>
                 <span class="pill pill-gold">Панель организатора</span>
                 <h1>Сканер QR-билетов</h1>
             </div>
-            <button id="btnScannerLogout" class="btn-link hidden" type="button">Выйти</button>
         </div>
 
-        <div id="scannerAuthBox">
-            <p class="muted">Введите токен доступа организаторов, чтобы сканировать билеты и отмечать вход.</p>
-            <form id="scannerAuthForm" class="stack">
-                <label class="field">
-                    <span>Токен сканера</span>
-                    <input id="inputScannerToken" type="password" placeholder="Введите SCANNER_TOKEN" required>
-                </label>
-                <button id="btnScannerAuth" class="btn btn-gold btn-full" type="submit">Войти в сканер</button>
-            </form>
-        </div>
-
-        <div id="scannerWorkBox" class="hidden">
+        <div id="scannerWorkBox">
             <div class="tabs">
                 <button id="tabBtnScan" class="tab-btn active" type="button">Сканер QR</button>
                 <button id="tabBtnBans" class="tab-btn" type="button">Бан-лист</button>

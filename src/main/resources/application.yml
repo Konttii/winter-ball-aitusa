@@ -46,7 +46,7 @@ app:
     from: ${MAIL_USERNAME:noreply@astanait.edu.kz}
     app-password: ${APP_PASSWORD:}
   scanner:
-    token: ${SCANNER_TOKEN:}
+    allowed-users: ${SB_USERS:}
   rate-limit:
     general-per-minute: 60
     auth-per-minute: 10

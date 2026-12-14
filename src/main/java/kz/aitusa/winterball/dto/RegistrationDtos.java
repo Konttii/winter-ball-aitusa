@@ -69,6 +69,7 @@ public final class RegistrationDtos {
     public record MeStatusResponse(
             String status,
             RegistrationView registration,
-            String banReason
+            String banReason,
+            boolean isOrganizer
     ) {}
 }

@@ -35,29 +35,33 @@ public class RegistrationService {
     private final BanService banService;
     private final EmailVerificationService emailVerificationService;
     private final QrCodeService qrCodeService;
+    private final TelegramBotService telegramBotService;
     private final AppProperties props;
 
     public RegistrationService(RegistrationRepository registrationRepo,
                                BanService banService,
                                EmailVerificationService emailVerificationService,
                                QrCodeService qrCodeService,
+                               TelegramBotService telegramBotService,
                                AppProperties props) {
         this.registrationRepo = registrationRepo;
         this.banService = banService;
         this.emailVerificationService = emailVerificationService;
         this.qrCodeService = qrCodeService;
+        this.telegramBotService = telegramBotService;
         this.props = props;
     }
 
     @Transactional(readOnly = true)
     public MeStatusResponse getStatus(TelegramUser user) {
+        boolean organizer = props.scanner().isAllowed(user.id());
         Optional<BannedStudent> ban = banService.findBan(user.id(), null);
         if (ban.isPresent()) {
-            return new MeStatusResponse("BANNED", null, ban.get().getReason());
+            return new MeStatusResponse("BANNED", null, ban.get().getReason(), organizer);
         }
         return registrationRepo.findByTelegramId(user.id())
-                .map(reg -> new MeStatusResponse("REGISTERED", toView(reg, true), null))
-                .orElseGet(() -> new MeStatusResponse("NOT_REGISTERED", null, null));
+                .map(reg -> new MeStatusResponse("REGISTERED", toView(reg, true), null, organizer))
+                .orElseGet(() -> new MeStatusResponse("NOT_REGISTERED", null, null, organizer));
     }
 
     @Transactional
@@ -113,7 +117,16 @@ public class RegistrationService {
         Registration reg = registrationRepo.findByTelegramId(user.id())
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_REGISTERED",
                         "Регистрация не найдена."));
-        return qrCodeService.generatePng(reg.getQrToken(), 400);
+        return qrCodeService.generatePng(reg.getQrToken(), 512);
+    }
+
+    @Transactional(readOnly = true)
+    public void sendMyQrToTelegram(TelegramUser user) {
+        Registration reg = registrationRepo.findByTelegramId(user.id())
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_REGISTERED",
+                        "Регистрация не найдена."));
+        byte[] png = qrCodeService.generatePng(reg.getQrToken(), 512);
+        telegramBotService.sendQrPhoto(reg, png);
     }
 
     public RegistrationView toView(Registration reg, boolean includeQrImage) {

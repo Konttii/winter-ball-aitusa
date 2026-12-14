@@ -2,6 +2,10 @@ package kz.aitusa.winterball.config;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+import java.util.Arrays;
+import java.util.Set;
+import java.util.stream.Collectors;
+
 @ConfigurationProperties(prefix = "app")
 public record AppProperties(
         String supportTelegram,
@@ -34,8 +38,23 @@ public record AppProperties(
     ) {}
 
     public record Scanner(
-            String token
-    ) {}
+            String allowedUsers
+    ) {
+        public Set<Long> allowedTelegramIds() {
+            if (allowedUsers == null || allowedUsers.isBlank()) {
+                return Set.of();
+            }
+            return Arrays.stream(allowedUsers.split("[,;\\s]+"))
+                    .map(String::trim)
+                    .filter(s -> s.matches("^\\d+$"))
+                    .map(Long::parseLong)
+                    .collect(Collectors.toUnmodifiableSet());
+        }
+
+        public boolean isAllowed(long telegramId) {
+            return allowedTelegramIds().contains(telegramId);
+        }
+    }
 
     public record RateLimit(
             int generalPerMinute,

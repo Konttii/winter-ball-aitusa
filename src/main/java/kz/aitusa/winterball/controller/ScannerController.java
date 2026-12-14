@@ -1,7 +1,10 @@
 package kz.aitusa.winterball.controller;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import kz.aitusa.winterball.dto.ScannerDtos.*;
+import kz.aitusa.winterball.security.TelegramAuthInterceptor;
+import kz.aitusa.winterball.security.TelegramUser;
 import kz.aitusa.winterball.service.ScannerService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -12,51 +15,44 @@ import java.util.List;
 @RequestMapping("/api/scanner")
 public class ScannerController {
 
-    public static final String SCANNER_TOKEN_HEADER = "X-Scanner-Token";
-
     private final ScannerService scannerService;
 
     public ScannerController(ScannerService scannerService) {
         this.scannerService = scannerService;
     }
 
-    @PostMapping("/auth")
-    public ScannerStatsResponse auth(@Valid @RequestBody ScannerAuthRequest body) {
-        return scannerService.stats(body.token());
-    }
-
     @GetMapping("/stats")
-    public ScannerStatsResponse stats(@RequestHeader(value = SCANNER_TOKEN_HEADER, required = false) String token) {
-        return scannerService.stats(token);
+    public ScannerStatsResponse stats(HttpServletRequest request) {
+        return scannerService.stats(currentUser(request));
     }
 
     @GetMapping("/registrations/{qrToken}")
-    public ParticipantInfo lookup(@RequestHeader(value = SCANNER_TOKEN_HEADER, required = false) String token,
-                                  @PathVariable String qrToken) {
-        return scannerService.lookupByQr(token, qrToken);
+    public ParticipantInfo lookup(HttpServletRequest request, @PathVariable String qrToken) {
+        return scannerService.lookupByQr(currentUser(request), qrToken);
     }
 
     @PostMapping("/registrations/{qrToken}/check-in")
-    public CheckInResponse checkIn(@RequestHeader(value = SCANNER_TOKEN_HEADER, required = false) String token,
-                                   @PathVariable String qrToken) {
-        return scannerService.checkIn(token, qrToken);
+    public CheckInResponse checkIn(HttpServletRequest request, @PathVariable String qrToken) {
+        return scannerService.checkIn(currentUser(request), qrToken);
     }
 
     @GetMapping("/bans")
-    public List<BanEntry> listBans(@RequestHeader(value = SCANNER_TOKEN_HEADER, required = false) String token) {
-        return scannerService.listBans(token);
+    public List<BanEntry> listBans(HttpServletRequest request) {
+        return scannerService.listBans(currentUser(request));
     }
 
     @PostMapping("/bans")
-    public BanEntry addBan(@RequestHeader(value = SCANNER_TOKEN_HEADER, required = false) String token,
-                           @Valid @RequestBody AddBanRequest body) {
-        return scannerService.addBan(token, body);
+    public BanEntry addBan(HttpServletRequest request, @Valid @RequestBody AddBanRequest body) {
+        return scannerService.addBan(currentUser(request), body);
     }
 
     @DeleteMapping("/bans/{id}")
-    public ResponseEntity<Void> removeBan(@RequestHeader(value = SCANNER_TOKEN_HEADER, required = false) String token,
-                                          @PathVariable Long id) {
-        scannerService.removeBan(token, id);
+    public ResponseEntity<Void> removeBan(HttpServletRequest request, @PathVariable Long id) {
+        scannerService.removeBan(currentUser(request), id);
         return ResponseEntity.noContent().build();
+    }
+
+    private static TelegramUser currentUser(HttpServletRequest request) {
+        return (TelegramUser) request.getAttribute(TelegramAuthInterceptor.TG_USER_ATTR);
     }
 }

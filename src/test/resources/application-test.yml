@@ -24,7 +24,7 @@ app:
     from: "test@gmail.com"
     app-password: "test-app-password-secret"
   scanner:
-    token: "test-scanner-token"
+    allowed-users: "555001, 555002"
   rate-limit:
     general-per-minute: 600
     auth-per-minute: 100

@@ -18,6 +18,6 @@ public class WebConfig implements WebMvcConfigurer {
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(telegramAuthInterceptor)
                 .addPathPatterns("/api/**")
-                .excludePathPatterns("/api/public/**", "/api/scanner/**");
+                .excludePathPatterns("/api/public/**");
     }
 }
