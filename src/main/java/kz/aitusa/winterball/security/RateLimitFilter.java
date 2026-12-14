@@ -85,6 +85,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if ("POST".equalsIgnoreCase(method) && path.startsWith("/api/email/send-code")) {
             return new LimitTier("email_send", rl.emailSendPerMinute());
         }
+        if ("POST".equalsIgnoreCase(method) && path.startsWith("/api/registrations/me/send-qr")) {
+            return new LimitTier("qr_send", rl.qrSendPerMinute());
+        }
         if ("POST".equalsIgnoreCase(method) && (path.startsWith("/api/email/verify-code")
                 || path.startsWith("/api/registrations"))) {
             return new LimitTier("auth", rl.authPerMinute());

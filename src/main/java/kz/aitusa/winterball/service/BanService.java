@@ -57,4 +57,15 @@ public class BanService {
                         + " Если вы считаете, что это ошибка, свяжитесь с поддержкой."
         );
     }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void banTelegramForSpam(long telegramId, String reason) {
+        if (bannedRepo.existsByTelegramId(telegramId)) {
+            return;
+        }
+        BannedStudent ban = new BannedStudent();
+        ban.setTelegramId(telegramId);
+        ban.setReason(reason);
+        bannedRepo.saveAndFlush(ban);
+    }
 }

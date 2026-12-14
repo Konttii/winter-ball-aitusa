@@ -33,6 +33,8 @@ public record AppProperties(
             int codeTtlMinutes,
             int resendCooldownSeconds,
             int maxAttempts,
+            int maxSendsPerHour,
+            int maxDistinctEmailsBeforeBan,
             String from,
             String appPassword
     ) {}
@@ -60,6 +62,7 @@ public record AppProperties(
             int generalPerMinute,
             int authPerMinute,
             int emailSendPerMinute,
+            int qrSendPerMinute,
             int maxBuckets
     ) {}
 }

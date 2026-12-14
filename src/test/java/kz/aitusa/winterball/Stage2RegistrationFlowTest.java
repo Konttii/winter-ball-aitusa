@@ -97,4 +97,29 @@ class Stage2RegistrationFlowTest {
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("ограничена");
     }
+
+    @Test
+    void hourlyLimitDoesNotBanNormalUserButMultiEmailSpamAutoBans() {
+        // Обычный студент 3 раза отправляет код на свою почту (или с 1 опечаткой) — на 4-й раз только лимит 429, без бана
+        TelegramUser normal = new TelegramUser(30003L, "normal_user", "Normal", "Student");
+        emailService.sendCode(normal, "251001@astanait.edu.kz");
+        emailService.sendCode(normal, "251002@astanait.edu.kz"); // 1 опечатка — не банит
+        emailService.sendCode(normal, "251002@astanait.edu.kz"); // повтор на ту же почту
+
+        assertThatThrownBy(() -> emailService.sendCode(normal, "251002@astanait.edu.kz"))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("лимит отправки писем");
+        assertThat(bannedRepo.existsByTelegramId(normal.id())).isFalse();
+
+        // Спамер пытается подтвердить 4 разные почты — на 4-й уходит в автобан с причиной "Спам"
+        TelegramUser spammer = new TelegramUser(40004L, "spam_user", "Spam", "Bot");
+        emailService.sendCode(spammer, "252001@astanait.edu.kz");
+        emailService.sendCode(spammer, "252002@astanait.edu.kz");
+        emailService.sendCode(spammer, "252003@astanait.edu.kz");
+
+        assertThatThrownBy(() -> emailService.sendCode(spammer, "252004@astanait.edu.kz"))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("Спам");
+        assertThat(bannedRepo.existsByTelegramId(spammer.id())).isTrue();
+    }
 }

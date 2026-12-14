@@ -78,17 +78,51 @@ public class EmailVerificationService {
         }
 
         Instant now = Instant.now();
-        var recent = verificationRepo.findTop10ByTelegramIdAndEmailOrderByCreatedAtDesc(user.id(), email);
-        if (!recent.isEmpty()) {
-            Instant lastSent = recent.get(0).getCreatedAt();
-            long elapsed = Duration.between(lastSent, now).getSeconds();
-            int cooldown = props.email().resendCooldownSeconds();
-            if (elapsed < cooldown) {
-                long wait = cooldown - elapsed;
-                throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "RESEND_COOLDOWN",
-                        "Повторная отправка кода будет доступна через " + wait + " сек.");
+
+        // Анти-спам: если с одного Telegram-аккаунта пытаются подтвердить 4-ю разную почту за 24ч — автобан
+        int maxDistinct = props.email().maxDistinctEmailsBeforeBan();
+        if (maxDistinct > 0) {
+            long otherDistinct = verificationRepo.countOtherDistinctEmails(
+                    user.id(), email, now.minus(Duration.ofHours(24)));
+            if (otherDistinct >= maxDistinct) {
+                String reason = "Спам: попытка подтвердить несколько разных почт";
+                banService.banTelegramForSpam(user.id(), reason);
+                throw new ApiException(
+                        HttpStatus.FORBIDDEN,
+                        "BANNED_STUDENT",
+                        "Регистрация на Winter Ball для вас ограничена. Причина: " + reason
+                                + ". Если вы считаете, что это ошибка, свяжитесь с поддержкой."
+                );
             }
         }
+
+        // Глобальный кулдаун 1 письмо / 60 сек с одного Telegram-аккаунта (на любые почты)
+        int cooldown = props.email().resendCooldownSeconds();
+        if (cooldown > 0) {
+            var lastAny = verificationRepo.findTopByTelegramIdOrderByCreatedAtDesc(user.id());
+            if (lastAny.isPresent()) {
+                long elapsed = Duration.between(lastAny.get().getCreatedAt(), now).getSeconds();
+                if (elapsed < cooldown) {
+                    long wait = cooldown - elapsed;
+                    throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "RESEND_COOLDOWN",
+                            "Повторная отправка кода будет доступна через " + wait + " сек.");
+                }
+            }
+        }
+
+        // Часовой лимит отправки писем с одного Telegram-аккаунта (без бана — для обычных студентов)
+        int maxPerHour = props.email().maxSendsPerHour();
+        if (maxPerHour > 0) {
+            long sentLastHour = verificationRepo.countByTelegramIdAndCreatedAtAfter(
+                    user.id(), now.minus(Duration.ofHours(1)));
+            if (sentLastHour >= maxPerHour) {
+                throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "EMAIL_HOURLY_LIMIT",
+                        "Превышен лимит отправки писем (макс. " + maxPerHour
+                                + " в час). Попробуйте позже или напишите в поддержку.");
+            }
+        }
+
+        var recent = verificationRepo.findTop10ByTelegramIdAndEmailOrderByCreatedAtDesc(user.id(), email);
 
         Set<String> previousHashes = recent.stream()
                 .map(EmailVerification::getCodeHash)

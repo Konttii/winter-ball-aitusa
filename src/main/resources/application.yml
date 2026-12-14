@@ -43,6 +43,8 @@ app:
     code-ttl-minutes: 10
     resend-cooldown-seconds: 60
     max-attempts: 5
+    max-sends-per-hour: 3
+    max-distinct-emails-before-ban: 3
     from: ${MAIL_USERNAME:noreply@astanait.edu.kz}
     app-password: ${APP_PASSWORD:}
   scanner:
@@ -51,4 +53,5 @@ app:
     general-per-minute: 60
     auth-per-minute: 10
     email-send-per-minute: 3
+    qr-send-per-minute: 3
     max-buckets: 10000

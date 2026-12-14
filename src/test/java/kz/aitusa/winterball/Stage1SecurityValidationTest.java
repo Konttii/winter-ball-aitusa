@@ -37,9 +37,9 @@ class Stage1SecurityValidationTest {
                 "@support",
                 new AppProperties.Event(500),
                 new AppProperties.Telegram(botToken, 3600, false),
-                new AppProperties.Email(10, 60, 5, "noreply@astanait.edu.kz", "app-pass"),
+                new AppProperties.Email(10, 60, 5, 3, 3, "noreply@astanait.edu.kz", "app-pass"),
                 new AppProperties.Scanner("555001,555002"),
-                new AppProperties.RateLimit(60, 10, 3, 1000)
+                new AppProperties.RateLimit(60, 10, 3, 3, 1000)
         );
         TelegramInitDataValidator validator = new TelegramInitDataValidator(props, new ObjectMapper());
 

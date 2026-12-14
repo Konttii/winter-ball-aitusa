@@ -21,6 +21,8 @@ app:
     code-ttl-minutes: 10
     resend-cooldown-seconds: 0
     max-attempts: 5
+    max-sends-per-hour: 3
+    max-distinct-emails-before-ban: 3
     from: "test@gmail.com"
     app-password: "test-app-password-secret"
   scanner:
@@ -29,4 +31,5 @@ app:
     general-per-minute: 600
     auth-per-minute: 100
     email-send-per-minute: 100
+    qr-send-per-minute: 100
     max-buckets: 1000
