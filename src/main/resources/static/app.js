@@ -1,5 +1,8 @@
 const tg = window.Telegram?.WebApp;
 const EMAIL_REGEX = /^\d{6}@astanait\.edu\.kz$/;
+const BASE_PATH = window.location.pathname.endsWith('/')
+    ? window.location.pathname.slice(0, -1)
+    : window.location.pathname.replace(/\/[^/]*$/, '');
 
 const state = {
     supportTelegram: '@aitusa_support',
@@ -97,7 +100,8 @@ function buildAuthHeaders(extra = {}) {
 }
 
 async function apiFetch(url, options = {}) {
-    const res = await fetch(url, {
+    const fullUrl = url.startsWith('/') ? `${BASE_PATH}${url}` : url;
+    const res = await fetch(fullUrl, {
         ...options,
         headers: buildAuthHeaders(options.headers || {})
     });
