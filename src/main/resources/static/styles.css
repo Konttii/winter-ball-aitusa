@@ -253,6 +253,18 @@ input:disabled {
     opacity: 0.65;
 }
 
+input.input-error {
+    border-color: var(--err);
+    box-shadow: 0 0 0 3px rgba(251, 113, 133, 0.2);
+}
+
+.field-error {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--err);
+    line-height: 1.35;
+}
+
 .row-input {
     display: flex;
     gap: 8px;

@@ -57,8 +57,25 @@ class Stage2RegistrationFlowTest {
 
         emailService.verifyCode(user, email, code);
 
+        // Валидация ФИО и группы
+        assertThatThrownBy(() -> registrationService.register(
+                user, new RegisterRequest(email, "Али", "SE-2301")))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("фамилию и имя");
+
+        assertThatThrownBy(() -> registrationService.register(
+                user, new RegisterRequest(email, "Али Касымов", "   ")))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("Заполните учебную группу");
+
+        assertThatThrownBy(() -> registrationService.register(
+                user, new RegisterRequest(email, "Али Касымов", "непонятно123")))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("формате AITU");
+
         RegistrationView reg = registrationService.register(
-                user, new RegisterRequest(email, "Али Касымов", "SE-2301"));
+                user, new RegisterRequest(email, "Али Касымов", "se 2301"));
+        assertThat(reg.studentGroup()).isEqualTo("SE-2301");
         assertThat(reg.qrToken()).startsWith("WB-");
         assertThat(reg.qrImageDataUrl()).startsWith("data:image/png;base64,");
         assertThat(reg.checkedIn()).isFalse();

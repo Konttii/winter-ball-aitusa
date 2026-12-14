@@ -17,12 +17,18 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
 import java.util.HexFormat;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 @Service
 public class RegistrationService {
 
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final Pattern FULL_NAME_PATTERN =
+            Pattern.compile("^[\\p{L}][\\p{L}'’\\- ]{3,118}[\\p{L}]$");
+    private static final Pattern GROUP_PATTERN =
+            Pattern.compile("^[A-Z]{2,6}-\\d{3,4}[A-Z]?$");
     private final Object capacityLock = new Object();
 
     private final RegistrationRepository registrationRepo;
@@ -75,6 +81,9 @@ public class RegistrationService {
 
         emailVerificationService.assertEmailVerified(user.id(), email);
 
+        String normalizedFullName = validateAndNormalizeFullName(req.fullName());
+        String normalizedGroup = validateAndNormalizeGroup(req.studentGroup());
+
         synchronized (capacityLock) {
             if (props.event().hasLimit() && registrationRepo.count() >= props.event().maxRegistrations()) {
                 throw new ApiException(HttpStatus.CONFLICT, "EVENT_FULL",
@@ -85,8 +94,8 @@ public class RegistrationService {
             reg.setTelegramId(user.id());
             reg.setTelegramUsername(user.username());
             reg.setEmail(email);
-            reg.setFullName(req.fullName().trim().replaceAll("\\s+", " "));
-            reg.setStudentGroup(req.studentGroup().trim().toUpperCase());
+            reg.setFullName(normalizedFullName);
+            reg.setStudentGroup(normalizedGroup);
             reg.setQrToken(generateUniqueQrToken());
 
             try {
@@ -120,6 +129,41 @@ public class RegistrationService {
                 reg.getCheckedInAt(),
                 reg.getCreatedAt()
         );
+    }
+
+    private String validateAndNormalizeFullName(String raw) {
+        String name = raw == null ? "" : raw.trim().replaceAll("\\s+", " ");
+        if (name.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_FULL_NAME",
+                    "Заполните ФИО (например, Иванов Иван Иванович).");
+        }
+        String[] parts = name.split(" ");
+        if (parts.length < 2) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_FULL_NAME",
+                    "Укажите минимум фамилию и имя через пробел.");
+        }
+        if (name.length() < 5 || name.length() > 120 || !FULL_NAME_PATTERN.matcher(name).matches()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_FULL_NAME",
+                    "ФИО должно содержать только буквы, пробелы или дефис (без цифр и символов).");
+        }
+        return name;
+    }
+
+    private String validateAndNormalizeGroup(String raw) {
+        String group = raw == null ? "" : raw.trim()
+                .replace('–', '-')
+                .replace('—', '-')
+                .replaceAll("\\s+", "-")
+                .toUpperCase(Locale.ROOT);
+        if (group.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_GROUP",
+                    "Заполните учебную группу (например, SE-2301).");
+        }
+        if (!GROUP_PATTERN.matcher(group).matches()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_GROUP",
+                    "Укажите учебную группу в формате AITU (латиницей), например SE-2301 или BDA-2402.");
+        }
+        return group;
     }
 
     private String generateUniqueQrToken() {

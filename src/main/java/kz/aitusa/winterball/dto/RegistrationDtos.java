@@ -44,12 +44,12 @@ public final class RegistrationDtos {
             @AituEmail
             String email,
 
-            @NotBlank(message = "Введите ФИО")
-            @Size(min = 3, max = 120, message = "ФИО должно содержать от 3 до 120 символов")
+            @NotBlank(message = "Заполните ФИО (например, Иванов Иван Иванович)")
+            @Size(min = 5, max = 120, message = "ФИО должно содержать от 5 до 120 символов")
             String fullName,
 
-            @NotBlank(message = "Укажите группу")
-            @Size(min = 2, max = 32, message = "Название группы должно быть от 2 до 32 символов")
+            @NotBlank(message = "Заполните учебную группу (например, SE-2301)")
+            @Size(min = 4, max = 32, message = "Укажите группу в формате AITU (например, SE-2301)")
             String studentGroup
     ) {}
 

@@ -96,10 +96,13 @@
                 <label class="field">
                     <span>ФИО полностью</span>
                     <input id="inputFullName" type="text" maxlength="120" placeholder="Иванов Иван Иванович" required>
+                    <small id="errFullName" class="field-error hidden"></small>
                 </label>
                 <label class="field">
                     <span>Учебная группа</span>
                     <input id="inputGroup" type="text" maxlength="32" placeholder="SE-2301" required>
+                    <small class="hint">Формат AITU латиницей: SE-2301, CS-2405, BDA-2302</small>
+                    <small id="errGroup" class="field-error hidden"></small>
                 </label>
                 <button id="btnRegister" class="btn btn-gold btn-full" type="submit" disabled>
                     Завершить регистрацию и получить QR

@@ -1,5 +1,7 @@
 const tg = window.Telegram?.WebApp;
 const EMAIL_REGEX = /^\d{6}@astanait\.edu\.kz$/;
+const FULL_NAME_REGEX = /^[\p{L}][\p{L}'’\- ]{3,118}[\p{L}]$/u;
+const GROUP_REGEX = /^[A-Z]{2,6}-\d{3,4}[A-Z]?$/;
 const BASE_PATH = window.location.pathname.endsWith('/')
     ? window.location.pathname.slice(0, -1)
     : window.location.pathname.replace(/\/[^/]*$/, '');
@@ -232,6 +234,59 @@ async function handleVerifyCode() {
     }
 }
 
+function setFieldError(inputId, errId, message) {
+    const input = $(inputId);
+    const err = $(errId);
+    if (message) {
+        input.classList.add('input-error');
+        err.textContent = message;
+        err.classList.remove('hidden');
+    } else {
+        input.classList.remove('input-error');
+        err.textContent = '';
+        err.classList.add('hidden');
+    }
+}
+
+function validateRegistrationFields() {
+    const rawName = $('inputFullName').value.trim().replace(/\s+/g, ' ');
+    const rawGroup = $('inputGroup').value
+        .trim()
+        .replace(/[–—]/g, '-')
+        .replace(/\s+/g, '-')
+        .toUpperCase();
+
+    let nameError = '';
+    if (!rawName) {
+        nameError = 'Заполните ФИО (например, Иванов Иван Иванович).';
+    } else if (rawName.split(' ').length < 2) {
+        nameError = 'Укажите минимум фамилию и имя через пробел.';
+    } else if (rawName.length < 5 || !FULL_NAME_REGEX.test(rawName)) {
+        nameError = 'ФИО должно содержать только буквы, пробелы или дефис (без цифр и символов).';
+    }
+
+    let groupError = '';
+    if (!rawGroup) {
+        groupError = 'Заполните учебную группу (например, SE-2301).';
+    } else if (!GROUP_REGEX.test(rawGroup)) {
+        groupError = 'Укажите группу в формате AITU латиницей, например SE-2301 или BDA-2402.';
+    }
+
+    setFieldError('inputFullName', 'errFullName', nameError);
+    setFieldError('inputGroup', 'errGroup', groupError);
+
+    if (nameError || groupError) {
+        const firstInput = nameError ? $('inputFullName') : $('inputGroup');
+        firstInput.focus();
+        const combined = [nameError, groupError].filter(Boolean).join(' ');
+        return { ok: false, error: combined };
+    }
+
+    $('inputFullName').value = rawName;
+    $('inputGroup').value = rawGroup;
+    return { ok: true, fullName: rawName, studentGroup: rawGroup };
+}
+
 async function handleRegister(e) {
     e.preventDefault();
     hideAlert();
@@ -240,11 +295,10 @@ async function handleRegister(e) {
         return;
     }
 
-    const fullName = $('inputFullName').value.trim();
-    const studentGroup = $('inputGroup').value.trim();
-    if (fullName.length < 3 || studentGroup.length < 2) {
+    const check = validateRegistrationFields();
+    if (!check.ok) {
         haptic('error');
-        showAlert('Заполните ФИО и учебную группу.');
+        showAlert(check.error);
         return;
     }
 
@@ -254,8 +308,8 @@ async function handleRegister(e) {
             method: 'POST',
             body: JSON.stringify({
                 email: state.verifiedEmail,
-                fullName,
-                studentGroup
+                fullName: check.fullName,
+                studentGroup: check.studentGroup
             })
         });
         haptic('success');
@@ -263,6 +317,13 @@ async function handleRegister(e) {
         showAlert('Регистрация успешно завершена! Ваш QR-билет готов.', { ok: true });
     } catch (err) {
         haptic('error');
+        if (err.code === 'INVALID_FULL_NAME') {
+            setFieldError('inputFullName', 'errFullName', err.message);
+            $('inputFullName').focus();
+        } else if (err.code === 'INVALID_GROUP') {
+            setFieldError('inputGroup', 'errGroup', err.message);
+            $('inputGroup').focus();
+        }
         showAlert(err.message, { support: err.supportTelegram });
         $('btnRegister').disabled = false;
     }
@@ -631,6 +692,8 @@ $('inputOtp').addEventListener('input', (e) => {
     e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6);
 });
 $('registerForm').addEventListener('submit', handleRegister);
+$('inputFullName').addEventListener('input', () => setFieldError('inputFullName', 'errFullName', ''));
+$('inputGroup').addEventListener('input', () => setFieldError('inputGroup', 'errGroup', ''));
 $('btnDownloadQr').addEventListener('click', handleDownloadQr);
 
 $('btnToggleScanner').addEventListener('click', () => {
