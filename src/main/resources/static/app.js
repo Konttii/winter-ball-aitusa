@@ -336,7 +336,13 @@ function renderScanResult(p, justCheckedIn = false, alreadyCheckedIn = false) {
     const banner = $('scanStatusBanner');
     const btn = $('btnConfirmCheckIn');
 
-    if (p.checkedIn) {
+    if (p.banned) {
+        banner.textContent = p.banReason
+            ? `ЗАБАНЕН — вход запрещён (${p.banReason})`
+            : 'ЗАБАНЕН — вход запрещён';
+        banner.className = 'scan-banner banned';
+        btn.classList.add('hidden');
+    } else if (p.checkedIn) {
         if (justCheckedIn && !alreadyCheckedIn) {
             banner.textContent = `Вход успешно отмечен (${formatTime(p.checkedInAt)})`;
             banner.className = 'scan-banner fresh';
@@ -353,6 +359,142 @@ function renderScanResult(p, justCheckedIn = false, alreadyCheckedIn = false) {
     }
 
     $('scanResultCard').classList.remove('hidden');
+}
+
+// --- Управление бан-листом (организатор) ---
+
+function switchOrganizerTab(tab) {
+    hideAlert();
+    const isBans = tab === 'bans';
+    $('panelScan').classList.toggle('hidden', isBans);
+    $('panelBans').classList.toggle('hidden', !isBans);
+    $('tabBtnScan').classList.toggle('active', !isBans);
+    $('tabBtnBans').classList.toggle('active', isBans);
+    if (isBans && state.scannerToken) {
+        loadBanList().catch((err) => showAlert(err.message, { support: err.supportTelegram }));
+    }
+}
+
+function renderBanList(items) {
+    $('banCountBadge').textContent = items.length;
+    const list = $('banList');
+    list.innerHTML = '';
+
+    if (!items.length) {
+        const empty = document.createElement('p');
+        empty.className = 'muted';
+        empty.textContent = 'Бан-лист пока пуст.';
+        list.appendChild(empty);
+        return;
+    }
+
+    for (const item of items) {
+        const row = document.createElement('div');
+        row.className = 'ban-item';
+
+        const info = document.createElement('div');
+        info.className = 'ban-item-info';
+
+        const main = document.createElement('div');
+        main.className = 'ban-item-main';
+        const parts = [];
+        if (item.email) parts.push(item.email);
+        if (item.telegramId) parts.push(`TG: ${item.telegramId}`);
+        main.textContent = parts.join(' · ');
+        info.appendChild(main);
+
+        if (item.reason) {
+            const sub = document.createElement('div');
+            sub.className = 'ban-item-sub';
+            sub.textContent = item.reason;
+            info.appendChild(sub);
+        }
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'btn-unban';
+        delBtn.textContent = 'Убрать';
+        delBtn.onclick = () => handleRemoveBan(item.id, delBtn);
+
+        row.append(info, delBtn);
+        list.appendChild(row);
+    }
+}
+
+async function loadBanList() {
+    const items = await apiFetch('/api/scanner/bans', {
+        headers: { 'X-Scanner-Token': state.scannerToken }
+    });
+    renderBanList(items);
+}
+
+async function handleAddBan(e) {
+    e.preventDefault();
+    hideAlert();
+    const email = $('inputBanEmail').value.trim().toLowerCase();
+    const rawTgId = $('inputBanTgId').value.trim();
+    const reason = $('inputBanReason').value.trim();
+
+    if (!email && !rawTgId) {
+        haptic('error');
+        showAlert('Укажите почту (@astanait.edu.kz) или Telegram ID.');
+        return;
+    }
+    if (email && !EMAIL_REGEX.test(email)) {
+        haptic('error');
+        showAlert('Почта должна быть формата 6 цифр + @astanait.edu.kz.');
+        return;
+    }
+    let telegramId = null;
+    if (rawTgId) {
+        if (!/^\d+$/.test(rawTgId)) {
+            haptic('error');
+            showAlert('Telegram ID должен состоять только из цифр.');
+            return;
+        }
+        telegramId = Number(rawTgId);
+    }
+
+    $('btnAddBan').disabled = true;
+    try {
+        await apiFetch('/api/scanner/bans', {
+            method: 'POST',
+            headers: { 'X-Scanner-Token': state.scannerToken },
+            body: JSON.stringify({
+                email: email || null,
+                telegramId,
+                reason: reason || null
+            })
+        });
+        $('inputBanEmail').value = '';
+        $('inputBanTgId').value = '';
+        $('inputBanReason').value = '';
+        haptic('success');
+        showAlert('Студент добавлен в бан-лист.', { ok: true });
+        await loadBanList();
+    } catch (err) {
+        haptic('error');
+        showAlert(err.message, { support: err.supportTelegram });
+    } finally {
+        $('btnAddBan').disabled = false;
+    }
+}
+
+async function handleRemoveBan(id, btn) {
+    hideAlert();
+    btn.disabled = true;
+    try {
+        await apiFetch(`/api/scanner/bans/${id}`, {
+            method: 'DELETE',
+            headers: { 'X-Scanner-Token': state.scannerToken }
+        });
+        haptic('light');
+        await loadBanList();
+    } catch (err) {
+        haptic('error');
+        showAlert(err.message, { support: err.supportTelegram });
+        btn.disabled = false;
+    }
 }
 
 async function lookupQrToken(rawToken) {
@@ -513,5 +655,11 @@ $('manualScanForm').addEventListener('submit', (e) => {
     lookupQrToken($('inputManualQr').value);
 });
 $('btnConfirmCheckIn').addEventListener('click', handleConfirmCheckIn);
+$('tabBtnScan').addEventListener('click', () => switchOrganizerTab('scan'));
+$('tabBtnBans').addEventListener('click', () => switchOrganizerTab('bans'));
+$('addBanForm').addEventListener('submit', handleAddBan);
+$('inputBanTgId').addEventListener('input', (e) => {
+    e.target.value = e.target.value.replace(/\D/g, '').slice(0, 20);
+});
 
 bootstrap();

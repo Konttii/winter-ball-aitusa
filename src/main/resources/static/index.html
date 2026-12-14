@@ -167,39 +167,74 @@
         </div>
 
         <div id="scannerWorkBox" class="hidden">
-            <div class="stats-grid">
-                <div class="stat-tile">
-                    <span class="stat-label">Зарегистрировано</span>
-                    <strong id="statTotal">0</strong>
-                </div>
-                <div class="stat-tile">
-                    <span class="stat-label">Отмечен вход</span>
-                    <strong id="statChecked">0</strong>
-                </div>
+            <div class="tabs">
+                <button id="tabBtnScan" class="tab-btn active" type="button">Сканер QR</button>
+                <button id="tabBtnBans" class="tab-btn" type="button">Бан-лист</button>
             </div>
 
-            <button id="btnOpenQrCamera" class="btn btn-primary btn-full btn-lg" type="button">
-                Сканировать QR камерой
-            </button>
+            <div id="panelScan">
+                <div class="stats-grid">
+                    <div class="stat-tile">
+                        <span class="stat-label">Зарегистрировано</span>
+                        <strong id="statTotal">0</strong>
+                    </div>
+                    <div class="stat-tile">
+                        <span class="stat-label">Отмечен вход</span>
+                        <strong id="statChecked">0</strong>
+                    </div>
+                </div>
 
-            <form id="manualScanForm" class="row-input manual-scan">
-                <input id="inputManualQr" type="text" placeholder="Или введите код WB-..." maxlength="64">
-                <button class="btn btn-secondary" type="submit">Найти</button>
-            </form>
-
-            <section id="scanResultCard" class="scan-result hidden">
-                <div id="scanStatusBanner" class="scan-banner"></div>
-                <dl class="info-list">
-                    <div><dt>ФИО</dt><dd id="scanName"></dd></div>
-                    <div><dt>Группа</dt><dd id="scanGroup"></dd></div>
-                    <div><dt>Почта</dt><dd id="scanEmail"></dd></div>
-                    <div><dt>Telegram</dt><dd id="scanTg"></dd></div>
-                    <div><dt>Код билета</dt><dd id="scanCode"></dd></div>
-                </dl>
-                <button id="btnConfirmCheckIn" class="btn btn-ok btn-full" type="button">
-                    Отметить вход ✓
+                <button id="btnOpenQrCamera" class="btn btn-primary btn-full btn-lg" type="button">
+                    Сканировать QR камерой
                 </button>
-            </section>
+
+                <form id="manualScanForm" class="row-input manual-scan">
+                    <input id="inputManualQr" type="text" placeholder="Или введите код WB-..." maxlength="64">
+                    <button class="btn btn-secondary" type="submit">Найти</button>
+                </form>
+
+                <section id="scanResultCard" class="scan-result hidden">
+                    <div id="scanStatusBanner" class="scan-banner"></div>
+                    <dl class="info-list">
+                        <div><dt>ФИО</dt><dd id="scanName"></dd></div>
+                        <div><dt>Группа</dt><dd id="scanGroup"></dd></div>
+                        <div><dt>Почта</dt><dd id="scanEmail"></dd></div>
+                        <div><dt>Telegram</dt><dd id="scanTg"></dd></div>
+                        <div><dt>Код билета</dt><dd id="scanCode"></dd></div>
+                    </dl>
+                    <button id="btnConfirmCheckIn" class="btn btn-ok btn-full" type="button">
+                        Отметить вход ✓
+                    </button>
+                </section>
+            </div>
+
+            <div id="panelBans" class="hidden">
+                <form id="addBanForm" class="stack">
+                    <label class="field">
+                        <span>Почта Outlook (@astanait.edu.kz)</span>
+                        <input id="inputBanEmail" type="email" inputmode="email"
+                               placeholder="250001@astanait.edu.kz" maxlength="40">
+                    </label>
+                    <label class="field">
+                        <span>Telegram ID (необязательно, если указана почта)</span>
+                        <input id="inputBanTgId" type="text" inputmode="numeric"
+                               placeholder="Например, 123456789" maxlength="20">
+                    </label>
+                    <label class="field">
+                        <span>Причина (необязательно)</span>
+                        <input id="inputBanReason" type="text" placeholder="Нарушение правил" maxlength="255">
+                    </label>
+                    <button id="btnAddBan" class="btn btn-danger btn-full" type="submit">
+                        Добавить в бан-лист
+                    </button>
+                </form>
+
+                <div class="ban-list-head">
+                    <span class="muted">Заблокированные студенты</span>
+                    <span id="banCountBadge" class="pill">0</span>
+                </div>
+                <div id="banList" class="ban-list"></div>
+            </div>
         </div>
     </main>
 

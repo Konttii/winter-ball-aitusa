@@ -6,6 +6,8 @@ import kz.aitusa.winterball.repository.BannedStudentRepository;
 import kz.aitusa.winterball.validation.AituEmailValidator;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Optional;
 
@@ -31,17 +33,28 @@ public class BanService {
         return Optional.empty();
     }
 
+    @Transactional(propagation = Propagation.REQUIRES_NEW, noRollbackFor = ApiException.class)
     public void assertNotBanned(Long telegramId, String rawEmail) {
-        findBan(telegramId, rawEmail).ifPresent(ban -> {
-            String detail = (ban.getReason() != null && !ban.getReason().isBlank())
-                    ? " Причина: " + ban.getReason() + "."
-                    : "";
-            throw new ApiException(
-                    HttpStatus.FORBIDDEN,
-                    "BANNED_STUDENT",
-                    "Регистрация на Winter Ball для вас ограничена." + detail
-                            + " Если вы считаете, что это ошибка, свяжитесь с поддержкой."
-            );
-        });
+        Optional<BannedStudent> found = findBan(telegramId, rawEmail);
+        if (found.isEmpty()) {
+            return;
+        }
+        BannedStudent ban = found.get();
+
+        // Авто-привязка telegram_id к записи бана по почте, чтобы нельзя было обойти бан с чужой почтой
+        if (telegramId != null && ban.getTelegramId() == null && !bannedRepo.existsByTelegramId(telegramId)) {
+            ban.setTelegramId(telegramId);
+            bannedRepo.save(ban);
+        }
+
+        String detail = (ban.getReason() != null && !ban.getReason().isBlank())
+                ? " Причина: " + ban.getReason() + "."
+                : "";
+        throw new ApiException(
+                HttpStatus.FORBIDDEN,
+                "BANNED_STUDENT",
+                "Регистрация на Winter Ball для вас ограничена." + detail
+                        + " Если вы считаете, что это ошибка, свяжитесь с поддержкой."
+        );
     }
 }

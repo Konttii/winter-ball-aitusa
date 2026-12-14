@@ -1,10 +1,14 @@
 package kz.aitusa.winterball;
 
+import kz.aitusa.winterball.dto.ScannerDtos.AddBanRequest;
+import kz.aitusa.winterball.dto.ScannerDtos.BanEntry;
 import kz.aitusa.winterball.dto.ScannerDtos.CheckInResponse;
 import kz.aitusa.winterball.dto.ScannerDtos.ParticipantInfo;
 import kz.aitusa.winterball.exception.ApiException;
 import kz.aitusa.winterball.model.Registration;
+import kz.aitusa.winterball.repository.BannedStudentRepository;
 import kz.aitusa.winterball.repository.RegistrationRepository;
+import kz.aitusa.winterball.service.BanService;
 import kz.aitusa.winterball.service.ScannerService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,7 +28,13 @@ class Stage3ScannerFlowTest {
     ScannerService scannerService;
 
     @Autowired
+    BanService banService;
+
+    @Autowired
     RegistrationRepository registrationRepo;
+
+    @Autowired
+    BannedStudentRepository bannedRepo;
 
     @MockitoBean
     JavaMailSender mailSender;
@@ -48,6 +58,7 @@ class Stage3ScannerFlowTest {
         assertThat(info.fullName()).isEqualTo("Дана Серикова");
         assertThat(info.studentGroup()).isEqualTo("CS-2304");
         assertThat(info.checkedIn()).isFalse();
+        assertThat(info.banned()).isFalse();
 
         CheckInResponse first = scannerService.checkIn("test-scanner-token", "WB-TESTSCANNER01");
         assertThat(first.alreadyCheckedIn()).isFalse();
@@ -56,5 +67,31 @@ class Stage3ScannerFlowTest {
 
         CheckInResponse second = scannerService.checkIn("test-scanner-token", "WB-TESTSCANNER01");
         assertThat(second.alreadyCheckedIn()).isTrue();
+    }
+
+    @Test
+    void banManagementAndAutoBindTelegramId() {
+        BanEntry created = scannerService.addBan(
+                "test-scanner-token",
+                new AddBanRequest("259999@astanait.edu.kz", null, "Нарушение дисциплины")
+        );
+        assertThat(created.email()).isEqualTo("259999@astanait.edu.kz");
+        assertThat(created.telegramId()).isNull();
+
+        // Попытка регистрации с забаненной почтой автоматически привязывает telegram_id
+        assertThatThrownBy(() -> banService.assertNotBanned(88888L, "259999@astanait.edu.kz"))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("ограничена");
+
+        // Теперь этот telegram_id тоже заблокирован даже с другой почтой
+        assertThatThrownBy(() -> banService.assertNotBanned(88888L, "251111@astanait.edu.kz"))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("ограничена");
+
+        assertThat(scannerService.listBans("test-scanner-token"))
+                .anyMatch(b -> b.id().equals(created.id()) && Long.valueOf(88888L).equals(b.telegramId()));
+
+        scannerService.removeBan("test-scanner-token", created.id());
+        assertThat(bannedRepo.existsById(created.id())).isFalse();
     }
 }
