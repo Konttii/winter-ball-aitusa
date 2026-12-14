@@ -329,12 +329,65 @@ async function handleRegister(e) {
     }
 }
 
-function handleDownloadQr() {
-    if (!state.currentTicket?.qrImageDataUrl) return;
-    const link = document.createElement('a');
-    link.href = state.currentTicket.qrImageDataUrl;
-    link.download = `winter-ball-${state.currentTicket.qrToken}.png`;
-    link.click();
+async function dataUrlToPngBlob(dataUrl) {
+    const res = await fetch(dataUrl);
+    return res.blob();
+}
+
+async function handleDownloadQr() {
+    if (!state.currentTicket?.qrToken) return;
+    hideAlert();
+
+    const fileName = `winter-ball-${state.currentTicket.qrToken}.png`;
+    const downloadUrl = `${window.location.origin}${BASE_PATH}/api/public/qr/${encodeURIComponent(state.currentTicket.qrToken)}.png`;
+
+    // 1. Нативное скачивание файла в Telegram Mini App (Bot API 8.0+)
+    if (tg?.downloadFile && (!tg.isVersionAtLeast || tg.isVersionAtLeast('8.0'))) {
+        try {
+            tg.downloadFile({ url: downloadUrl, file_name: fileName }, (accepted) => {
+                if (accepted) {
+                    haptic('success');
+                }
+            });
+            return;
+        } catch { /* fallback below */ }
+    }
+
+    // 2. Нативный Share / Сохранить в галерею на мобильных (iOS / Android)
+    if (state.currentTicket.qrImageDataUrl && navigator.share && navigator.canShare) {
+        try {
+            const blob = await dataUrlToPngBlob(state.currentTicket.qrImageDataUrl);
+            const file = new File([blob], fileName, { type: 'image/png' });
+            if (navigator.canShare({ files: [file] })) {
+                await navigator.share({ files: [file], title: 'Winter Ball — AITUSA QR' });
+                haptic('success');
+                return;
+            }
+        } catch (err) {
+            if (err?.name === 'AbortError') return;
+        }
+    }
+
+    // 3. В старых клиентах Telegram открываем прямую HTTPS-ссылку на скачивание PNG
+    if (tg?.openLink) {
+        tg.openLink(downloadUrl);
+        return;
+    }
+
+    // 4. Обычный браузер: скачивание через Blob URL
+    try {
+        const blob = await dataUrlToPngBlob(state.currentTicket.qrImageDataUrl);
+        const blobUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = blobUrl;
+        link.download = fileName;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 2000);
+    } catch {
+        window.open(downloadUrl, '_blank');
+    }
 }
 
 // --- Панель сканера организаторов ---
